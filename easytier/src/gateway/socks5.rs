@@ -398,7 +398,13 @@ impl Socks5ServerNet {
                 Some(BufferSize {
                     tcp_rx_size: 1024 * 128,
                     tcp_tx_size: 1024 * 128,
-                    ..Default::default()
+                    // Port-forwarded UDP can come in bursts of dozens to hundreds of packets (a
+                    // video frame of a game stream): the 8 KiB / 32-packet default drops most of
+                    // a burst before the forward task drains it.
+                    udp_rx_size: 1024 * 1024,
+                    udp_rx_meta_size: 1024,
+                    udp_tx_size: 1024 * 256,
+                    udp_tx_meta_size: 256,
                 }),
             ),
         );
