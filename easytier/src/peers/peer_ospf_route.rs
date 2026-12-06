@@ -986,6 +986,7 @@ impl SyncedRouteInfo {
         my_peer_route_id: u64,
         global_ctx: &ArcGlobalCtx,
         public_ipv6_addr_lease: Option<Ipv6Inet>,
+        republish: bool,
     ) -> bool {
         let mut new = RoutePeerInfo::new_updated_self(
             my_peer_id,
@@ -997,7 +998,8 @@ impl SyncedRouteInfo {
         let old = guard.get(&my_peer_id);
         let new_version = old.map(|x| x.version).unwrap_or(0) + 1;
         let need_insert_new = if let Some(old) = old {
-            RoutePeerInfo::try_update_new_peer_info(old, &mut new)
+            // `||` after the call: it also fills `new` with the old version and time.
+            RoutePeerInfo::try_update_new_peer_info(old, &mut new) || republish
         } else {
             true
         };
@@ -2094,6 +2096,17 @@ struct PeerRouteServiceImpl {
     last_update_my_foreign_network: AtomicCell<Option<std::time::Instant>>,
 
     peer_info_last_update: AtomicCell<std::time::Instant>,
+
+    // Set when a direct peer is added: our peer info then goes out again with a new version.
+    //
+    // A node drops the info of a peer that has been unreachable for
+    // REMOVE_UNREACHABLE_PEER_INFO_AFTER since its last version (an idle leaf that lost its network
+    // for a few seconds is enough), but its sessions with the nodes that still reach it stay up, and
+    // those nodes still count that version as delivered. Unless the version changes, the info is
+    // never sent again: the node keeps an empty entry from the connection info, routes nothing to
+    // that peer, and the peer, which still has the full route table, sees a working network for up
+    // to UPDATE_PEER_INFO_PERIOD. Joining (again) is when this can have happened.
+    republish_my_peer_info: AtomicBool,
 }
 
 impl Debug for PeerRouteServiceImpl {
@@ -2160,6 +2173,8 @@ impl PeerRouteServiceImpl {
             last_update_my_foreign_network: AtomicCell::new(None),
 
             peer_info_last_update: AtomicCell::new(std::time::Instant::now()),
+
+            republish_my_peer_info: AtomicBool::new(false),
         }
     }
 
@@ -2313,6 +2328,7 @@ impl PeerRouteServiceImpl {
             self.my_peer_route_id,
             &self.global_ctx,
             *self.self_public_ipv6_addr_lease.lock().unwrap(),
+            self.republish_my_peer_info.swap(false, Ordering::AcqRel),
         )
     }
 
@@ -2460,6 +2476,9 @@ impl PeerRouteServiceImpl {
                 | GlobalCtxEvent::PeerConnRemoved(_)
         ) {
             self.mark_interface_peers_dirty();
+        }
+        if matches!(event, GlobalCtxEvent::PeerAdded(_)) {
+            self.republish_my_peer_info.store(true, Ordering::Release);
         }
     }
 
