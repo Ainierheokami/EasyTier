@@ -255,6 +255,14 @@ impl Peer {
             .any(|entry| !entry.value().is_closed() && !entry.value().is_hole_punched())
     }
 
+    /// A live connection we dialed ourselves without punching: a configured peer or a listener.
+    pub fn has_dialed_conn(&self) -> bool {
+        self.conns.iter().any(|entry| {
+            let conn = entry.value();
+            !conn.is_closed() && conn.is_client() && !conn.is_hole_punched()
+        })
+    }
+
     pub fn get_directly_connections(&self) -> DashSet<uuid::Uuid> {
         self.conns
             .iter()

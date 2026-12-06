@@ -460,6 +460,9 @@ impl PeerTaskLauncher for TcpHolePunchPeerTaskLauncher {
             if !static_allowed && !dynamic_allowed {
                 continue;
             }
+            if data.peer_mgr.direct_gate().refuses(route.peer_id) {
+                continue;
+            }
 
             let peer_id: PeerId = route.peer_id;
             if peer_id == my_peer_id {

@@ -112,7 +112,7 @@ impl PeerManagerForDirectConnector for PeerManager {
                 flags.disable_p2p,
                 flags.need_p2p,
             ) && self.has_recent_traffic(route.peer_id, now);
-            if static_allowed || dynamic_allowed {
+            if (static_allowed || dynamic_allowed) && !self.direct_gate().refuses(route.peer_id) {
                 ret.push(route.peer_id);
             }
         }

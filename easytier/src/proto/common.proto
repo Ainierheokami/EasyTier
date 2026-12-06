@@ -77,6 +77,9 @@ message FlagsInConfig {
   bool disable_upnp = 40;
   bool disable_relay_data = 41;
   bool enable_udp_broadcast_relay = 42;
+  // leave a direct connection much slower than the relay path, and refuse
+  // direct connections with that peer for a while (see peers/slow_direct.rs)
+  bool relay_slow_direct = 43;
 }
 
 message RpcDescriptor {

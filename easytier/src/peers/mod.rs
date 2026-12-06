@@ -15,6 +15,7 @@ pub(crate) mod public_ipv6;
 pub mod relay_peer_map;
 pub mod route_trait;
 pub mod rpc_service;
+pub mod slow_direct;
 mod traffic_metrics;
 
 pub mod foreign_network_client;

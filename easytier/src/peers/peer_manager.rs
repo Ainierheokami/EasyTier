@@ -58,6 +58,7 @@ use crate::{
 };
 
 use super::{
+    slow_direct::DirectGate,
     BoxNicPacketFilter, BoxPeerPacketFilter, PacketRecvChan, PacketRecvChanReceiver,
     create_packet_recv_chan,
     encrypt::{Encryptor, NullCipher},
@@ -184,6 +185,8 @@ pub struct PeerManager {
 
     peer_session_store: Arc<PeerSessionStore>,
     is_secure_mode_enabled: bool,
+
+    direct_gate: Arc<DirectGate>,
 }
 
 impl Debug for PeerManager {
@@ -444,6 +447,8 @@ impl PeerManager {
 
             peer_session_store,
             is_secure_mode_enabled,
+
+            direct_gate: Arc::new(DirectGate::default()),
         }
     }
 
@@ -575,6 +580,24 @@ impl PeerManager {
             ));
         }
         let peer_id = peer_conn.get_peer_id();
+        // Connections we dial to configured peers stay allowed; the guard never leaves those.
+        if self.direct_gate.refuses(peer_id)
+            && (peer_conn.is_hole_punched() || !peer_conn.is_client())
+        {
+            return Err(anyhow::anyhow!("direct connection refused: slower than the relay, cooling down").into());
+        }
+        // disable_p2p: peers older than its feature flag still punch to us, refuse what they punch.
+        if peer_conn.is_hole_punched() && self.global_ctx.get_flags().disable_p2p {
+            let peer_needs_p2p = self
+                .get_route()
+                .get_peer_info(peer_id)
+                .await
+                .and_then(|info| info.feature_flag)
+                .is_some_and(|flag| flag.need_p2p);
+            if !peer_needs_p2p {
+                return Err(anyhow::anyhow!("hole-punched connection refused: p2p is disabled").into());
+            }
+        }
         self.peers.add_new_peer_conn(peer_conn).await?;
         self.clear_recent_traffic(peer_id);
         Ok(())
@@ -1898,10 +1921,22 @@ impl PeerManager {
         self.run_recent_traffic_gc_routine().await;
         self.run_peer_session_gc_routine().await;
         self.run_traffic_metrics_gc_routine().await;
+        let slow_direct = crate::peers::slow_direct::run(
+            self.direct_gate.clone(),
+            self.global_ctx.clone(),
+            self.peers.clone(),
+            self.get_route(),
+        );
+        self.tasks.lock().await.spawn(slow_direct);
 
         self.run_foriegn_network().await;
 
         Ok(())
+    }
+
+    /// Peers kept off direct connections for now (`relay_slow_direct`).
+    pub fn direct_gate(&self) -> &DirectGate {
+        &self.direct_gate
     }
 
     pub fn get_peer_map(&self) -> Arc<PeerMap> {

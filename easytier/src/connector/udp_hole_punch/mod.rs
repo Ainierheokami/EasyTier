@@ -455,6 +455,9 @@ impl PeerTaskLauncher for UdpHolePunchPeerTaskLauncher {
             if !static_allowed && !dynamic_allowed {
                 continue;
             }
+            if data.peer_mgr.direct_gate().refuses(route.peer_id) {
+                continue;
+            }
 
             let peer_nat_type = route
                 .stun_info

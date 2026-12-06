@@ -442,6 +442,11 @@ impl PeerConn {
         self.is_hole_punched
     }
 
+    /// We dialed this connection (a configured peer or a peer's listener), not accepted or punched.
+    pub fn is_client(&self) -> bool {
+        self.is_client.unwrap_or_default()
+    }
+
     pub fn is_closed(&self) -> bool {
         self.close_event_notifier.is_closed()
     }
